@@ -261,18 +261,11 @@ struct RollingFontSpec: Hashable, Sendable {
     func makeNSFont() -> NSFont {
         let nsWeight = Self.nsWeight(weight)
         let cgSize = CGFloat(size)
-        guard name != "system", let named = NSFont(name: name, size: cgSize) else {
+        guard let base = WidgetFont.installed(name: name, size: size, weight: weight) else {
             return monospacedDigits
                 ? NSFont.monospacedDigitSystemFont(ofSize: cgSize, weight: nsWeight)
                 : NSFont.systemFont(ofSize: cgSize, weight: nsWeight)
         }
-        // A weight picks another face of the family, as SwiftUI's `.weight` does. Added to the named face's own
-        // descriptor, which names that face, it changes nothing.
-        let base = named.familyName.flatMap { family in
-            NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: family, .traits: [
-                NSFontDescriptor.TraitKey.weight: nsWeight, NSFontDescriptor.TraitKey.slant: 0
-            ]]), size: cgSize)
-        } ?? named
         var attributes: [NSFontDescriptor.AttributeName: Any] = [:]
         if monospacedDigits {
             attributes[.featureSettings] = [[
@@ -315,10 +308,6 @@ struct RollingText: View {
             base
         } else {
             base
-                // Sized with the font it draws: for a name macOS doesn't know, SwiftUI falls back to another font.
-                .transformEnvironment(\.font) { font in
-                    if fontSpec.name != "system" { font = Font(RollingGlyphCache.shared.font(for: fontSpec)) }
-                }
                 .opacity(live ? 0 : 1)
                 .overlay {
                     if live {

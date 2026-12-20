@@ -205,21 +205,40 @@ import Testing
 }
 
 /// Text whose frame comes from one font and whose glyphs come from another clips, or draws in the wrong weight.
-@Test(arguments: ["system", "Georgia", "Menlo", "Helvetica Neue", "System"], ["regular", "medium", "bold"]) @MainActor
-func rollingTextIsAsWideAsTheFontItDraws(name: String, weight: String) throws {
+@Test(arguments: ["system", "Georgia", "Georgia-Italic", "Futura-CondensedMedium", "Menlo", "Helvetica Neue", "System"],
+      ["regular", "medium", "bold"])
+@MainActor func rollingTextIsAsWideAsTextThatDoesntRoll(name: String, weight: String) throws {
     let style = WidgetStyle(fontName: name, fontSize: 40, fontWeight: weight)
     let text = "Wed 1048%"
-    let spec = RollingFontSpec(style: style, monospacedDigits: true)
-    let view = RollingText(text: text, fontSpec: spec, foreground: .primary, alignment: .leading, transition: .numeric,
-                           animation: WidgetAnimation())
-        .font(WidgetAppearance(style, defaults: WidgetStyle()).font)
-    let line = RollingGlyphCache.ctLine(for: text, font: spec.makeNSFont(), color: .black)
-    let drawn = CTLineGetTypographicBounds(line, nil, nil, nil)
-    #expect(abs(NSHostingView(rootView: view.fixedSize()).fittingSize.width - drawn) <= 1.5)
-    if name != "System" {
-        let still = NSHostingView(rootView: Text(text).monospacedDigit().font(WidgetAppearance(style, defaults: WidgetStyle()).font).fixedSize())
-        #expect(abs(still.fittingSize.width - drawn) <= 1.5, "It keeps the weight of text that doesn't roll")
+    let line = RollingGlyphCache.ctLine(for: text, font: RollingFontSpec(style: style, monospacedDigits: true).makeNSFont(), color: .black)
+    let still = NSHostingView(rootView: Text(text).monospacedDigit().font(WidgetAppearance(style, defaults: WidgetStyle()).font).fixedSize())
+    #expect(abs(still.fittingSize.width - CTLineGetTypographicBounds(line, nil, nil, nil)) <= 1.5)
+}
+
+@Test func aFontNameKeepsItsOwnFace() {
+    func face(_ name: String, _ weight: String) -> String? { WidgetFont.installed(name: name, size: 13, weight: weight)?.fontName }
+    #expect(face("Georgia", "bold") == "Georgia-Bold")
+    #expect(face("Georgia-Italic", "regular") == "Georgia-Italic")
+    #expect(face("Georgia-Italic", "bold") == "Georgia-BoldItalic")
+    #expect(face("Futura-CondensedMedium", "regular") == "Futura-CondensedMedium")
+    #expect(face("System", "bold") == nil)
+}
+
+/// The bar measures a widget in a hidden copy whose text doesn't roll, then gives the rolling text that width.
+@Test(arguments: ["Georgia", "Georgia-Italic", "Futura-CondensedMedium", "System"], ["regular", "bold"])
+@MainActor func rollingTextFitsTheWidthTheBarMeasures(name: String, weight: String) async throws {
+    let configuration = try JSONDecoder().decode(Configuration.self, from: Data(#"""
+    {"bar":{"height":36,"motion":"smooth"},"defaults":{"fontName":"\#(name)","fontSize":13.5,"fontWeight":"\#(weight)"},
+     "widgets":[{"id":"level","type":"text","position":"left","text":"100%","layout":{"type":"field","field":"text"}}]}
+    """#.utf8))
+    let bar = OffscreenBar(configuration: configuration, display: BarDisplay(id: 1, isBuiltIn: false, isMain: true, notch: nil), width: 400)
+    defer { bar.close() }
+    try await awaitCondition {
+        bar.host.layoutSubtreeIfNeeded()
+        return findRollingNSView(in: bar.host)?.activeLayers.isEmpty == false
     }
+    await bar.settle()
+    #expect(try #require(findRollingNSView(in: bar.host)).activeLayers.count > 1, "Cut text draws as one layer")
 }
 
 @Test @MainActor func rollingTextTruncatesWhenNarrowerThanContent() throws {
