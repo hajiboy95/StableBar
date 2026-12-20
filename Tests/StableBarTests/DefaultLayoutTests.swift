@@ -686,3 +686,49 @@ func hoverExpansionKeepsControlsOutsideTheLabelThroughoutTheAnimation(controlsBe
     let placed = try draw(view.frame(width: CGFloat(measured.width) / 2))
     #expect(placed.difference(from: measured) <= tolerance)
 }
+
+/// Draws a row with `title` in a title block and a countdown behind it, `width` points wide, or as wide as it wants.
+@MainActor private func countdownRow(title: String, countdown: String = "42", width: CGFloat? = nil, fillsWidth: Bool = false) throws -> Drawing {
+    let block = try decode(PopupBlock.self, ##"""
+    {"type":"row","children":[{"type":"field","field":"title","style":{"maxWidth":100}},
+     {"type":"field","field":"value","style":{"foreground":"#ff0000"}},{"type":"text","text":"min","style":{"foreground":"#ff0000"}}]}
+    """##)
+    let view = PopupBlockView(block: block, inheritedStyle: WidgetStyle(foreground: HexColor(0x0000ffff), fontSize: 13.5, spacing: 5),
+                              fields: ["title": title, "value": countdown],
+                              context: BlockContext(fillsWidth: fillsWidth, open: { _ in }, runAction: { _, _ in }))
+    if let width { return try draw(view.frame(width: width, alignment: .leading)) }
+    return try draw(view.fixedSize())
+}
+
+/// The size of the box around a drawing's red ink, the countdown's: narrower when it's cut, taller when it wraps.
+private func redBox(_ drawing: Drawing) -> CGSize {
+    let red = (0..<drawing.width * drawing.height).filter { drawing.rgba[$0 * 4] > 128 }
+    let columns = red.map { $0 % drawing.width }, rows = red.map { $0 / drawing.width }
+    return CGSize(width: (columns.max() ?? 0) - (columns.min() ?? 0), height: (rows.max() ?? 0) - (rows.min() ?? 0))
+}
+
+@Test(arguments: ["D", "A meeting title far longer than its block may be"], [0.0, 0.5, 1, 3, 10, 200])
+@MainActor func barRowsWithRoomToSpareCutNothing(title: String, extra: Double) throws {
+    let measured = try countdownRow(title: title)
+    let wider = redBox(try countdownRow(title: title, width: CGFloat(measured.width) / 2 + extra))
+    #expect(abs(wider.width - redBox(measured).width) <= 1 && abs(wider.height - redBox(measured).height) <= 1)
+}
+
+@Test @MainActor func aLongTitleStopsAtItsMaximumWidth() throws {
+    let short = try countdownRow(title: "D")
+    let long = try countdownRow(title: "A meeting title far longer than its block may be")
+    let longer = try countdownRow(title: "A meeting title far longer than its block may be, and then some more of it")
+    #expect(long.width == longer.width)
+    #expect(long.width > short.width && long.width <= short.width + 200)
+}
+
+@Test @MainActor func popupRowsStillFillTheirWidth() throws {
+    let block = try decode(PopupBlock.self, #"{"type":"row","children":[{"type":"text","text":"Left"},{"type":"text","text":"Right"}]}"#)
+    let view = PopupBlockView(block: block, inheritedStyle: WidgetStyle(fontSize: 13, spacing: 5), fields: [:],
+                              context: BlockContext(fillsWidth: true, open: { _ in }, runAction: { _, _ in }))
+    func drawing(_ content: some View) throws -> Drawing { try draw(content.font(.system(size: 13)).frame(width: 300)) }
+    let expected = HStack(spacing: 5) {
+        ForEach(["Left", "Right"], id: \.self) { Text($0).frame(maxWidth: .infinity, alignment: .leading) }
+    }
+    #expect(try drawing(view).difference(from: drawing(expected)) <= tolerance)
+}

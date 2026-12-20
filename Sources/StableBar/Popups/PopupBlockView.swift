@@ -316,10 +316,11 @@ struct PopupBlockView: View {
     private func content(_ style: BlockStyle, appearance: WidgetAppearance, foreground: Color, alignment: Alignment) -> some View {
         switch block.content {
         case let .row(children):
-            IdealWidthRow {
-                HStack(spacing: appearance.spacing) {
-                    ForEach(Array(children.enumerated()), id: \.offset) { _, item in child(item, of: style, fields: fields) }
-                }
+            let items = ForEach(Array(children.enumerated()), id: \.offset) { _, item in child(item, of: style, fields: fields) }
+            if context.fillsWidth {
+                HStack(spacing: appearance.spacing) { items }
+            } else {
+                BarRow(spacing: appearance.spacing) { items }
             }
         case let .column(children):
             VStack(alignment: .leading, spacing: appearance.spacing) {
@@ -536,23 +537,60 @@ extension PopupBlockView {
     }
 }
 
-/// Gives each child of a row its own width when the row gets exactly the width they need together, as on the bar.
-/// `HStack` offers its children equal shares first, so one that needs more than its share is cut while another
-/// leaves room unused.
-struct IdealWidthRow: Layout {
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        subviews.first?.sizeThatFits(offer(proposal, subviews)) ?? .zero
+/// A row on the bar: an `HStack` that gives each child the width it needs before any child gets more. `HStack` offers its
+/// children equal shares first, so one that needs more than its share is cut while another leaves room unused.
+struct BarRow: Layout {
+    let spacing: CGFloat
+
+    static var layoutProperties: LayoutProperties {
+        var properties = LayoutProperties()
+        properties.stackOrientation = .horizontal
+        return properties
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, proposal: offer(ProposedViewSize(bounds.size), subviews))
+    private var stack: AnyLayout { AnyLayout(HStackLayout(spacing: spacing)) }
+
+    func makeCache(subviews: Subviews) -> AnyLayout.Cache { stack.makeCache(subviews: subviews) }
+
+    func updateCache(_ cache: inout AnyLayout.Cache, subviews: Subviews) { stack.updateCache(&cache, subviews: subviews) }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout AnyLayout.Cache) -> CGSize {
+        guard let widths = widths(in: proposal, subviews) else { return stack.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache) }
+        let heights = zip(subviews, widths).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: proposal.height)).height }
+        return CGSize(width: widths.reduce(gaps(subviews), +), height: heights.max() ?? 0)
     }
 
-    private func offer(_ proposal: ProposedViewSize, _ subviews: Subviews) -> ProposedViewSize {
-        guard let width = proposal.width, let row = subviews.first else { return proposal }
-        let unlimited = ProposedViewSize(width: nil, height: proposal.height)
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout AnyLayout.Cache) {
+        guard let widths = widths(in: ProposedViewSize(bounds.size), subviews) else {
+            stack.placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
+            return
+        }
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, widths) {
+            subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width + spacing
+        }
+    }
+
+    private func gaps(_ subviews: Subviews) -> CGFloat { spacing * CGFloat(max(subviews.count - 1, 0)) }
+
+    /// Each child's own width and its share of the room left over, or nil when the row is too narrow for them.
+    private func widths(in proposal: ProposedViewSize, _ subviews: Subviews) -> [CGFloat]? {
+        guard let width = proposal.width, width > 0, width.isFinite else { return nil }
+        var widths = subviews.map { $0.sizeThatFits(ProposedViewSize(width: nil, height: proposal.height)).width }
+        var room = width - widths.reduce(gaps(subviews), +)
         // The bar rounds the widths it measures to whole pixels.
-        return abs(row.sizeThatFits(unlimited).width - width) < 0.5 ? unlimited : proposal
+        guard room >= -0.5 else { return nil }
+        guard room >= 0.5 else { return widths }
+        let growth = zip(subviews, widths).map { max($0.sizeThatFits(ProposedViewSize(width: $1 + room, height: proposal.height)).width - $1, 0) }
+        // The child that grows least goes first, so what it leaves goes to the others.
+        let growing = growth.indices.filter { growth[$0] > 0 }.sorted { growth[$0] < growth[$1] }
+        for (position, index) in growing.enumerated() {
+            let share = min(growth[index], room / CGFloat(growing.count - position))
+            widths[index] += share
+            room -= share
+        }
+        return widths
     }
 }
 
