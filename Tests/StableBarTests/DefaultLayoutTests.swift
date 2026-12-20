@@ -601,6 +601,19 @@ func listEntriesDrawInOrderWithTheirSpacing(direction: (property: String, type: 
     #expect(host.fittingSize == .zero)
 }
 
+@Test(arguments: [true, false], [true, false]) @MainActor
+func hoverExpansionDrawsTheOnlySideFromEdgeToEdge(controlsBefore: Bool, drawsControls: Bool) throws {
+    let drawing = try draw(HoverExpansionLayout(expansion: 1, spacing: 6, controlsBefore: controlsBefore) {
+        if drawsControls {
+            Color(.sRGB, red: 0, green: 0, blue: 1).frame(width: 100, height: 16).hoverExpansionControls()
+        } else {
+            Color(.sRGB, red: 0, green: 0, blue: 1).frame(width: 100, height: 16)
+        }
+    }.clipped())
+    try #require(drawing.width == 200 && drawing.height == 32)
+    for x in 2..<198 { #expect(drawing.rgba[(drawing.width * 16 + x) * 4 + 2] == 255) }
+}
+
 @Test(arguments: [true, false]) @MainActor
 func hoverExpansionKeepsControlsOutsideTheLabelThroughoutTheAnimation(controlsBefore: Bool) throws {
     for expansion in stride(from: 0.0, through: 1.0, by: 0.1) {
