@@ -231,14 +231,18 @@ import Testing
     {"bar":{"height":36,"motion":"smooth"},"defaults":{"fontName":"\#(name)","fontSize":13.5,"fontWeight":"\#(weight)"},
      "widgets":[{"id":"level","type":"text","position":"left","text":"100%","layout":{"type":"field","field":"text"}}]}
     """#.utf8))
-    let bar = OffscreenBar(configuration: configuration, display: BarDisplay(id: 1, isBuiltIn: false, isMain: true, notch: nil), width: 400)
+    let bar = OffscreenBar(configuration: configuration, display: BarDisplay(id: 1, isBuiltIn: false, isMain: true, notch: nil),
+                           width: 400, reduceMotion: false)
     defer { bar.close() }
     try await awaitCondition {
         bar.host.layoutSubtreeIfNeeded()
         return findRollingNSView(in: bar.host)?.activeLayers.isEmpty == false
     }
     await bar.settle()
-    #expect(try #require(findRollingNSView(in: bar.host)).activeLayers.count > 1, "Cut text draws as one layer")
+    let view = try #require(findRollingNSView(in: bar.host))
+    let font = RollingFontSpec(style: WidgetStyle(fontName: name, fontSize: 13.5, fontWeight: weight), monospacedDigits: false).makeNSFont()
+    let drawn = CTLineGetTypographicBounds(RollingGlyphCache.ctLine(for: "100%", font: font, color: .black), nil, nil, nil)
+    #expect(view.bounds.width + 1 >= drawn, "The text is \(drawn) points wide, its view \(view.bounds.width)")
 }
 
 @Test @MainActor func rollingTextTruncatesWhenNarrowerThanContent() throws {
