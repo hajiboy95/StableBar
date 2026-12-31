@@ -126,7 +126,7 @@ indirect enum PopupContent: Sendable {
     case column([PopupBlock])
     case text(String)
     case field(String)
-    case graph(height: Double, source: String?, mirrorSource: String?, lineWidth: Double, fill: Bool = false, scrub: Bool = false)
+    case graph(height: Double, source: String?, mirrorSource: String?, lineWidth: Double, fill: Bool = false, pointed: String? = nil)
     case list(source: String, row: PopupBlock, orientation: ListOrientation)
     case button(title: String, command: String)
     /// A slider over `minimum`…`maximum`, and past a notch the `endStop` when it has one.
@@ -245,7 +245,7 @@ struct PopupBlock: Decodable, Sendable {
         case openMenuBarItem, selectInputSourceField, selectOutputDeviceField, selectInputDeviceField, nowPlayingCommand, view, transition
         case placeholder, onSubmit, autofocus, wrap, maxHeight, markdown, shimmer, groupsSource, optionsSource, levelsSource, endStop
         case fitWidth, sendButton, busy, onStop, starsSource, onStar, filled, icon, gap, segments, set, continuous
-        case leftSource, rightSource, texture, fill, scrub
+        case leftSource, rightSource, texture, fill, pointed
     }
 
     init(content: PopupContent, role: PresentationRole? = nil, style: WidgetStyle = WidgetStyle(), hideWhenEmpty: String? = nil, monospacedDigits: Bool = true,
@@ -376,7 +376,7 @@ struct PopupBlock: Decodable, Sendable {
                              mirrorSource: try values.decodeIfPresent(String.self, forKey: .mirrorSource),
                              lineWidth: try values.decodeIfPresent(Double.self, forKey: .lineWidth) ?? 1.5,
                              fill: try values.decodeIfPresent(Bool.self, forKey: .fill) ?? false,
-                             scrub: try values.decodeIfPresent(Bool.self, forKey: .scrub) ?? false)
+                             pointed: try values.decodeIfPresent(String.self, forKey: .pointed))
         case "list":
             content = .list(source: try values.decode(String.self, forKey: .source),
                             row: try values.decode(PopupBlock.self, forKey: .row),

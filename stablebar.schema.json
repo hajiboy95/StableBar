@@ -1437,9 +1437,9 @@
           "$ref": "#/definitions/boolean",
           "description": "For graph blocks without a mirrorSource: fill the area under the line with a lighter shade of the accent color."
         },
-        "scrub": {
-          "$ref": "#/definitions/boolean",
-          "description": "For graph blocks without a mirrorSource: mark the sample under the pointer and show its value as a percentage."
+        "pointed": {
+          "type": "string",
+          "description": "For graph blocks without a mirrorSource: mark the sample under the pointer and set fields for the popup's other blocks, such as NAME.percent and NAME.time, where NAME is this text."
         },
         "shimmer": {
           "$ref": "#/definitions/boolean",

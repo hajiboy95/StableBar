@@ -14,27 +14,39 @@ struct SparklineArea: Shape {
     }
 }
 
-/// Marks the sample under the pointer and shows its value as a percentage.
-struct SparklineScrub: View {
+/// A sparkline that marks the sample under the pointer and reports its fields, for the popup's other blocks to show.
+struct PointedSparkline<Line: View>: View {
     let samples: [Double]
     let accent: Color
     let foreground: Color
+    let fields: (_ index: Int, _ count: Int) -> [String: String]
+    let report: ([String: String]?) -> Void
+    let line: Line
     @State private var pointerX: CGFloat?
+    @State private var width: CGFloat = 0
 
     /// `pointerX` starts the view with the pointer over it; tests use it, as drawing has no pointer.
-    init(samples: [Double], accent: Color, foreground: Color, pointerX: CGFloat? = nil) {
+    init(samples: [Double], accent: Color, foreground: Color, pointerX: CGFloat? = nil,
+         fields: @escaping (_ index: Int, _ count: Int) -> [String: String], report: @escaping ([String: String]?) -> Void,
+         @ViewBuilder line: () -> Line) {
         self.samples = samples
         self.accent = accent
         self.foreground = foreground
+        self.fields = fields
+        self.report = report
+        self.line = line()
         _pointerX = State(initialValue: pointerX)
     }
 
     var body: some View {
-        GeometryReader { proxy in
+        let index = pointerX.flatMap { Sparkline.index(at: $0, width: width, count: samples.count) }
+        let point = index.map { index in
+            fields(index, samples.count).merging(["percent": String(Int((min(max(samples[index], 0), 1) * 100).rounded()))]) { $1 }
+        }
+        line.overlay {
             Canvas { context, size in
-                guard let pointerX, let index = Sparkline.index(at: pointerX, width: size.width, count: samples.count) else { return }
-                let value = min(max(samples[index], 0), 1)
-                let point = Sparkline.point(index, of: samples.count, value: value, in: size)
+                guard let index else { return }
+                let point = Sparkline.point(index, of: samples.count, value: samples[index], in: size)
                 var line = Path()
                 line.move(to: CGPoint(x: point.x, y: 0))
                 line.addLine(to: CGPoint(x: point.x, y: size.height))
@@ -42,19 +54,16 @@ struct SparklineScrub: View {
                 context.fill(Path(ellipseIn: CGRect(x: point.x - 5.5, y: point.y - 5.5, width: 11, height: 11)),
                              with: .color(accent.opacity(0.24)))
                 context.fill(Path(ellipseIn: CGRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6)), with: .color(accent))
-
-                let label = context.resolve(Text(verbatim: "\(Int((value * 100).rounded()))%")
-                    .font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(foreground))
-                let text = label.measure(in: size)
-                // Beside the line, on the side with more room.
-                let x = point.x < size.width / 2 ? point.x + 8 : point.x - 8 - text.width
-                context.draw(label, in: CGRect(origin: CGPoint(x: x, y: 0), size: text))
             }
             .contentShape(Rectangle())
             .onContinuousHover(coordinateSpace: .local) { phase in
                 pointerX = if case let .active(location) = phase { location.x } else { nil }
             }
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+            .accessibilityHidden(true)
         }
-        .accessibilityHidden(true)
+        // New samples move the line under a resting pointer, so this follows the data too.
+        .onChange(of: point) { report(point) }
+        .onDisappear { report(nil) }
     }
 }

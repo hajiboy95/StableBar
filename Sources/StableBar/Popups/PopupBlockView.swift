@@ -12,6 +12,12 @@ struct BlockContext {
     var targets: [String: Double] = [:]
     var styles: [String: WidgetStyle] = [:]
     var series: [String: [Double]] = [:]
+    /// What belongs to each sample of a series.
+    var points: (String) -> [[String: String]] = { _ in [] }
+    /// When each of `samples` arrived.
+    var sampleTimes: () -> [Date] = { [] }
+    /// Gives the popup the fields of the sample under the pointer, by a graph's `pointed` name; nil once it's gone.
+    var pointAt: (String, [String: String]?) -> Void = { _, _ in }
     var roles: [String: WidgetStyle] = [:]
     /// The tallest a themed slider can be: in the bar, the widget's content area, and anywhere, the height of a block
     /// around it. Nil in popups and tooltips outside a block with a height.
@@ -359,12 +365,12 @@ struct PopupBlockView: View {
                            temporaryField: context.temporaryFields?[name], fallback: fields[name],
                            style: style, appearance: appearance, foreground: foreground, alignment: alignment,
                            motion: context.motion)
-        case let .graph(height, source, mirrorSource, lineWidth, fill, scrub):
+        case let .graph(height, source, mirrorSource, lineWidth, fill, pointed):
             LiveSparkline(script: context.liveScript, source: source, mirrorSource: mirrorSource,
                           fallback: source.flatMap { context.series[$0] } ?? (mirrorSource == nil ? context.samples : []),
                           fallbackMirror: mirrorSource.flatMap { context.series[$0] } ?? [],
                           accent: appearance.accent, foreground: foreground, lineWidth: lineWidth, height: height,
-                          fill: fill, scrub: scrub)
+                          fill: fill, pointed: pointed, context: context)
         case let .list(source, row, orientation):
             if orientation == .horizontal {
                 let entries = HStack(spacing: appearance.spacing) {
@@ -1035,7 +1041,8 @@ private struct LiveSparkline: View {
     let lineWidth: Double
     let height: Double
     let fill: Bool
-    let scrub: Bool
+    let pointed: String?
+    let context: BlockContext
     @Environment(\.measuringBarWidths) private var measuring
 
     var body: some View {
@@ -1064,17 +1071,34 @@ private struct LiveSparkline: View {
             } else {
                 fallback
             }
-            Sparkline(samples: samples)
+            let line = Sparkline(samples: samples)
                 .stroke(accent, lineWidth: lineWidth)
                 .background {
                     if fill { SparklineArea(samples: samples).fill(accent.opacity(0.25)) }
                 }
-                .overlay {
-                    if scrub { SparklineScrub(samples: samples, accent: accent, foreground: foreground) }
-                }
                 .frame(height: height)
                 .accessibilityLabel("History graph")
+            if let pointed {
+                PointedSparkline(samples: samples, accent: accent, foreground: foreground, fields: fields) { context.pointAt(pointed, $0) } line: {
+                    line
+                }
+            } else {
+                line
+            }
         }
+    }
+
+    /// The fields sent with a sample. Those of a series end with its newest sample, as the samples do; the widget's own
+    /// history has only times.
+    private func fields(of index: Int, count: Int) -> [String: String] {
+        if let source, context.series[source] != nil {
+            let points = context.points(source)
+            let point = points.count - count + index
+            return points.indices.contains(point) ? points[point] : [:]
+        }
+        let times = context.sampleTimes()
+        let time = times.count - count + index
+        return times.indices.contains(time) ? ["time": times[time].formatted(date: .omitted, time: .standard)] : [:]
     }
 }
 

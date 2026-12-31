@@ -37,7 +37,7 @@
                 "height": 48,
                 "source": "full",
                 "fill": true,
-                "scrub": true
+                "pointed": "load"
               },
               {
                 "type": "text",

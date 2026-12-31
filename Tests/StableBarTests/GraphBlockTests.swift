@@ -3,18 +3,18 @@ import SwiftUI
 import Testing
 @testable import StableBar
 
-@Test func graphFillAndScrubAreOffUnlessSet() throws {
+@Test func graphFillAndPointedAreOffUnlessSet() throws {
     func block(_ json: String) throws -> PopupBlock { try JSONDecoder().decode(PopupBlock.self, from: Data(json.utf8)) }
-    guard case let .graph(_, _, _, _, fill, scrub) = try block(#"{"type":"graph","height":40}"#).content else {
+    guard case let .graph(_, _, _, _, fill, pointed) = try block(#"{"type":"graph","height":40}"#).content else {
         Issue.record("Not a graph")
         return
     }
-    #expect(!fill && !scrub)
-    guard case let .graph(_, _, _, _, filled, scrubbed) = try block(#"{"type":"graph","height":40,"fill":true,"scrub":true}"#).content else {
+    #expect(!fill && pointed == nil)
+    guard case let .graph(_, _, _, _, filled, name) = try block(#"{"type":"graph","height":40,"fill":true,"pointed":"cpu"}"#).content else {
         Issue.record("Not a graph")
         return
     }
-    #expect(filled && scrubbed)
+    #expect(filled && name == "cpu")
 }
 
 @Test func thePointerFindsTheNearestSample() {
@@ -36,4 +36,50 @@ import Testing
     #expect(!area.contains(CGPoint(x: 500, y: 10)))
     #expect(!area.contains(CGPoint(x: 200, y: 30)), "No samples there yet")
     #expect(SparklineArea(samples: [0.5]).path(in: CGRect(x: 0, y: 0, width: 590, height: 40)).isEmpty)
+}
+
+@Test @MainActor func aGraphReportsTheSampleUnderThePointer() throws {
+    var reported: [[String: String]?] = []
+    let view = PointedSparkline(samples: [0.2, 0.426, 0.8], accent: .blue, foreground: .white, pointerX: 199,
+                                fields: { index, count in ["time": "\(index) of \(count)"] }, report: { reported.append($0) }) {
+        Color.clear.frame(width: 200, height: 40)
+    }
+    let host = NSHostingView(rootView: view)
+    host.frame = CGRect(x: 0, y: 0, width: 200, height: 40)
+    host.layoutSubtreeIfNeeded()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    #expect(reported.last == ["percent": "80", "time": "2 of 3"])
+}
+
+@Test @MainActor func pointsFollowTheirSamplesWithoutUpdatingViews() async throws {
+    let script = ScriptWidget()
+    func output(from first: Int) throws -> ScriptOutput {
+        let points = (first..<first + 70).map { #"{"time":"\#($0)"}"# }.joined(separator: ",")
+        return try ScriptOutput.read(Data(#"{"text":"","value":0,"series":{"cpu":[0,0]},"points":{"cpu":[\#(points)]}}"#.utf8))
+    }
+    try script.accept(output(from: 0))
+    #expect(script.points("cpu").count == 60)
+    #expect(script.points("cpu").last == ["time": "69"])
+    #expect(script.points("gpu").isEmpty)
+    try await confirmation("A new time alone updates no view", expectedCount: 0) { changed in
+        withObservationTracking { _ = script.output } onChange: { changed() }
+        try script.accept(output(from: 1))
+    }
+    #expect(script.points("cpu").last == ["time": "70"])
+    #expect(script.sampleTimes.count == script.samples.count)
+}
+
+@Test func networkPointsMatchTheirSamples() throws {
+    let metrics = NativeMetrics()
+    let start = ContinuousClock.now
+    var output = ScriptOutput(text: "")
+    for second in 0..<65 {
+        let bytes = UInt64(second) * 1000
+        output = metrics.networkRates(current: ["en0": NetworkCounters(received: bytes * bytes, sent: bytes)], now: start + .seconds(second * 2))
+    }
+    #expect(output.series?["downloadActivity"]?.count == 60)
+    #expect(output.points?["downloadActivity"]?.count == 60)
+    #expect(output.points?["downloadActivity"]?.last?["rate"] == output.fields?["downloadRate"])
+    #expect(output.points?["uploadActivity"]?.last?["rate"] == output.fields?["uploadRate"])
+    #expect(output.points?["uploadActivity"]?.last?["time"]?.isEmpty == false)
 }
