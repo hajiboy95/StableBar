@@ -333,9 +333,14 @@ struct PopupBlockView: View {
             VStack(alignment: .leading, spacing: appearance.spacing) {
                 ForEach(Array(children.enumerated()), id: \.offset) { index, item in
                     if index == 0, let back, block.startsWithTitle(fields: fields, values: context.values) {
-                        HStack(spacing: 4) {
-                            CornerButton(symbol: "chevron.left", label: "Back", foreground: appearance.foreground, action: back)
-                            child(item, at: index, of: style, fields: fields)
+                        let title = child(item, at: index, of: style, fields: fields)
+                        if item.hasClickAction {
+                            HStack(spacing: 4) {
+                                CornerButton(symbol: "chevron.left", label: "Back", foreground: appearance.foreground, action: back)
+                                title
+                            }
+                        } else {
+                            BackButton(foreground: appearance.foreground, action: back) { title }
                         }
                     } else {
                         child(item, at: index, of: style, fields: fields)

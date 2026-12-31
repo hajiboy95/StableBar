@@ -615,6 +615,12 @@ extension PopupBlock {
         return true
     }
 
+    /// Whether a click on this display block does something of its own.
+    var hasClickAction: Bool {
+        [onClick, onClickField, open, openField, quitField, selectInputSourceField, selectOutputDeviceField,
+         selectInputDeviceField, view].contains { $0 != nil } || openMenuBarItem != nil || nowPlayingCommand != nil
+    }
+
     /// The output keys this block tree reads directly when graphs, progress bars and rings observe their own live slices.
     func dataNeeds(liveLeaves: Bool = true) -> BlockDataNeeds {
         var needs = BlockDataNeeds()

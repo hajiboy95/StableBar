@@ -278,20 +278,57 @@ struct CornerButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .contentTransition(.symbolEffect(.replace))
-                .font(.system(size: 11, weight: .semibold))
-                .frame(width: 22, height: 22)
-                .background(foreground.opacity(hovered ? 0.12 : 0), in: Circle())
-                .overlay { if focused { FocusRingShape(shape: Circle(), outset: 0) } }
+            CornerGlyph(symbol: symbol, foreground: foreground, hovered: hovered, focused: focused)
                 .contentShape(Circle())
         }
         .buttonStyle(PressButtonStyle(depth: 0.08))
         .focused($focused)
-        .foregroundStyle(foreground.opacity(hovered || focused ? 0.9 : 0.55))
         .help(label)
         .accessibilityLabel(label)
         .onHover { hovered = $0 }
         .hoverFade(hovered)
+    }
+}
+
+/// A view's back arrow and the title beside it, as one button.
+struct BackButton<Title: View>: View {
+    let foreground: Color
+    let action: () -> Void
+    @ViewBuilder let title: Title
+    @State private var hovered = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                CornerGlyph(symbol: "chevron.left", foreground: foreground, hovered: hovered, focused: focused)
+                    .accessibilityLabel("Back")
+                title
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressButtonStyle(depth: 0.02))
+        .focused($focused)
+        .help("Back")
+        .onHover { hovered = $0 }
+        .hoverFade(hovered)
+    }
+}
+
+/// The symbol of a `CornerButton` or `BackButton`, in a circle that shows its hover and focus.
+private struct CornerGlyph: View {
+    let symbol: String
+    let foreground: Color
+    let hovered: Bool
+    let focused: Bool
+
+    var body: some View {
+        Image(systemName: symbol)
+            .contentTransition(.symbolEffect(.replace))
+            .font(.system(size: 11, weight: .semibold))
+            .frame(width: 22, height: 22)
+            .foregroundStyle(foreground.opacity(hovered || focused ? 0.9 : 0.55))
+            .background(foreground.opacity(hovered ? 0.12 : 0), in: Circle())
+            .overlay { if focused { FocusRingShape(shape: Circle(), outset: 0) } }
     }
 }

@@ -100,3 +100,36 @@ func onlyAShownColumnStartingWithTextPutsItsTitleBesideTheBackArrow(json: String
     let block = try JSONDecoder().decode(PopupBlock.self, from: Data(json.utf8))
     #expect(block.startsWithTitle(fields: ["ssid": "", "power": "On"], values: [:]) == titled)
 }
+
+/// The arrow and the title beside it go back together, unless the title has a click of its own.
+@Test(arguments: [("", 2, 0), (#","onClick":"rename""#, 1, 1)]) @MainActor
+func aViewsTitleGoesBackLikeItsArrow(titleAction: String, backs: Int, actions: Int) throws {
+    let block = try JSONDecoder().decode(PopupBlock.self, from: Data(#"""
+        {"type":"column","children":[{"type":"text","text":"Network devices"\#(titleAction)}]}
+        """#.utf8))
+    var wentBack = 0, ran = 0
+    let context = BlockContext(open: { _ in }, runAction: { _, _ in ran += 1 })
+    let view = PopupBlockView(block: block, inheritedStyle: WidgetStyle(), fields: [:], context: context, topLevel: true,
+                              back: { wentBack += 1 })
+    _ = NSApplication.shared
+    // SwiftUI hit-tests only a window that's on screen; a transparent one stays out of sight.
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 40), styleMask: [.borderless],
+                          backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.alphaValue = 0
+    window.contentView = NSHostingView(rootView: view.frame(width: 200, height: 40))
+    window.orderFrontRegardless()
+    defer { window.close() }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+
+    // The arrow, then a letter of the title.
+    for x in [11.0, 60] {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 20), modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+    }
+    #expect(wentBack == backs)
+    #expect(ran == actions)
+}
