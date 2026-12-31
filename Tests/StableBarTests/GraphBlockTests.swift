@@ -81,5 +81,17 @@ import Testing
     #expect(output.points?["downloadActivity"]?.count == 60)
     #expect(output.points?["downloadActivity"]?.last?["rate"] == output.fields?["downloadRate"])
     #expect(output.points?["uploadActivity"]?.last?["rate"] == output.fields?["uploadRate"])
-    #expect(output.points?["uploadActivity"]?.last?["time"]?.isEmpty == false)
+    #expect(output.points?["uploadActivity"]?.last?["timestamp"]?.isEmpty == false)
+}
+
+@Test func aPointsTimeComesFromItsTimestamp() throws {
+    let date = Date(timeIntervalSince1970: 1_798_735_238)
+    let timestamp = pointTimestamp(date)
+    #expect(try Date(timestamp, strategy: .iso8601) == date)
+    let time = date.formatted(date: .omitted, time: .standard)
+    #expect(withPointTime(["timestamp": timestamp, "rate": "1"]) == ["timestamp": timestamp, "rate": "1", "time": time])
+    #expect(withPointTime(["timestamp": "2026-12-31T15:00:38Z"])["time"] != nil)
+    #expect(withPointTime(["timestamp": timestamp, "time": "noon"])["time"] == "noon", "A time of its own stays")
+    #expect(withPointTime(["timestamp": "yesterday"]) == ["timestamp": "yesterday"])
+    #expect(withPointTime([:]).isEmpty)
 }

@@ -42,6 +42,17 @@ func secretAccount(_ value: String) -> String? {
     value.hasPrefix("@secret.") ? String(value.dropFirst("@secret.".count)) : nil
 }
 
+/// When a graph sample was measured, in ISO 8601, to match it with other data.
+func pointTimestamp(_ date: Date) -> String {
+    date.formatted(Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: .current))
+}
+
+/// A graph sample's fields with the `time` to show, made from its `timestamp` unless the sample has one of its own.
+func withPointTime(_ point: [String: String]) -> [String: String] {
+    guard point["time"] == nil, let timestamp = point["timestamp"], let date = try? Date(timestamp, strategy: .iso8601) else { return point }
+    return point.merging(["time": date.formatted(date: .omitted, time: .standard)]) { $1 }
+}
+
 struct WidgetMenuItem: Decodable, Equatable, Sendable {
     let title: String
     var detail: String?

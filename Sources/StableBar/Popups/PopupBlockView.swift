@@ -1089,16 +1089,16 @@ private struct LiveSparkline: View {
     }
 
     /// The fields sent with a sample. Those of a series end with its newest sample, as the samples do; the widget's own
-    /// history has only times.
+    /// history has only its times.
     private func fields(of index: Int, count: Int) -> [String: String] {
         if let source, context.series[source] != nil {
             let points = context.points(source)
             let point = points.count - count + index
-            return points.indices.contains(point) ? points[point] : [:]
+            return points.indices.contains(point) ? withPointTime(points[point]) : [:]
         }
         let times = context.sampleTimes()
         let time = times.count - count + index
-        return times.indices.contains(time) ? ["time": times[time].formatted(date: .omitted, time: .standard)] : [:]
+        return times.indices.contains(time) ? withPointTime(["timestamp": pointTimestamp(times[time])]) : [:]
     }
 }
 

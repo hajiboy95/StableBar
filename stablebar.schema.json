@@ -1439,7 +1439,7 @@
         },
         "pointed": {
           "type": "string",
-          "description": "For graph blocks without a mirrorSource: mark the sample under the pointer and set fields for the popup's other blocks, such as NAME.percent and NAME.time, where NAME is this text."
+          "description": "For graph blocks without a mirrorSource: mark the sample under the pointer and set fields for the popup's other blocks, such as NAME.percent, NAME.time and NAME.timestamp, where NAME is this text."
         },
         "shimmer": {
           "$ref": "#/definitions/boolean",

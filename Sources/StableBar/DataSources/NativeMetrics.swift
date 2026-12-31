@@ -565,7 +565,7 @@ final class NativeMetrics: Sendable {
         let percent = { (fraction: Double) in String(Int((fraction * 100).rounded())) }
         let bytes = { (count: Double) in ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .memory) }
         let uptime = Duration.seconds(Date.now.timeIntervalSince1970 - Double(boot.tv_sec))
-        let point = ["time": Date.now.formatted(date: .omitted, time: .standard)]
+        let point = ["timestamp": pointTimestamp(.now)]
         let (split, usage, cpuHistory, memoryHistory, points) = state.withLock { state in
             let split = ticks.usage(since: state.cpu ?? CPUTicks(user: 0, system: 0, idle: 0, nice: 0))
             let usage = split.user + split.system
@@ -711,9 +711,9 @@ final class NativeMetrics: Sendable {
                 state.lastNetworkRates = perInterface
                 state.downloadHistory = Array((state.downloadHistory + [Self.networkActivity(download)]).suffix(60))
                 state.uploadHistory = Array((state.uploadHistory + [Self.networkActivity(upload)]).suffix(60))
-                let time = Date.now.formatted(date: .omitted, time: .standard)
-                state.downloadPoints = Array((state.downloadPoints + [["time": time, "rate": units.rate(download)]]).suffix(60))
-                state.uploadPoints = Array((state.uploadPoints + [["time": time, "rate": units.rate(upload)]]).suffix(60))
+                let point = ["timestamp": pointTimestamp(.now)]
+                state.downloadPoints = Array((state.downloadPoints + [point.merging(["rate": units.rate(download)]) { $1 }]).suffix(60))
+                state.uploadPoints = Array((state.uploadPoints + [point.merging(["rate": units.rate(upload)]) { $1 }]).suffix(60))
                 return (download, upload, perInterface, state.downloadHistory, state.uploadHistory)
             }
             // First read establishes a baseline only; skipping history avoids seeding the graph with a synthetic zero.
