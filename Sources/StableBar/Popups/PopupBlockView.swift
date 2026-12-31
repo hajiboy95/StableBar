@@ -359,11 +359,12 @@ struct PopupBlockView: View {
                            temporaryField: context.temporaryFields?[name], fallback: fields[name],
                            style: style, appearance: appearance, foreground: foreground, alignment: alignment,
                            motion: context.motion)
-        case let .graph(height, source, mirrorSource, lineWidth):
+        case let .graph(height, source, mirrorSource, lineWidth, fill, scrub):
             LiveSparkline(script: context.liveScript, source: source, mirrorSource: mirrorSource,
                           fallback: source.flatMap { context.series[$0] } ?? (mirrorSource == nil ? context.samples : []),
                           fallbackMirror: mirrorSource.flatMap { context.series[$0] } ?? [],
-                          accent: appearance.accent, foreground: foreground, lineWidth: lineWidth, height: height)
+                          accent: appearance.accent, foreground: foreground, lineWidth: lineWidth, height: height,
+                          fill: fill, scrub: scrub)
         case let .list(source, row, orientation):
             if orientation == .horizontal {
                 let entries = HStack(spacing: appearance.spacing) {
@@ -1033,6 +1034,8 @@ private struct LiveSparkline: View {
     let foreground: Color
     let lineWidth: Double
     let height: Double
+    let fill: Bool
+    let scrub: Bool
     @Environment(\.measuringBarWidths) private var measuring
 
     var body: some View {
@@ -1063,6 +1066,12 @@ private struct LiveSparkline: View {
             }
             Sparkline(samples: samples)
                 .stroke(accent, lineWidth: lineWidth)
+                .background {
+                    if fill { SparklineArea(samples: samples).fill(accent.opacity(0.25)) }
+                }
+                .overlay {
+                    if scrub { SparklineScrub(samples: samples, accent: accent, foreground: foreground) }
+                }
                 .frame(height: height)
                 .accessibilityLabel("History graph")
         }
