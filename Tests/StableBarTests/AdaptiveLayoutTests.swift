@@ -597,6 +597,13 @@ func menuBarDelayReleasesAStationaryPointerAfterTheFullWait(milliseconds: Double
     #expect(AppMenuView.visibleCount(widths: [], available: 50, overflowWidth: 24) == 0)
 }
 
+@Test @MainActor func appNameLeadsItsMenusOnlyWhileTheyAreExpanded() {
+    #expect(AppMenuView.leadsMenus(index: 0, expandOnHover: true, expanded: true))
+    #expect(!AppMenuView.leadsMenus(index: 1, expandOnHover: true, expanded: true))
+    #expect(!AppMenuView.leadsMenus(index: 0, expandOnHover: true, expanded: false))
+    #expect(!AppMenuView.leadsMenus(index: 0, expandOnHover: false, expanded: true))
+}
+
 /// A widget squeezed below its width scrolls, except App menus, which hide their last menus, until even their
 /// app name and » don't fit.
 @Test func squeezedWidgetsScrollUnlessTheirMenusCanStillShrink() {

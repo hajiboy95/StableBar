@@ -18,6 +18,11 @@ extension AppMenuView {
         }
         return count
     }
+
+    /// Whether a title is the app's name with its menus expanded beside it, which shows whose menus they are.
+    static func leadsMenus(index: Int, expandOnHover: Bool, expanded: Bool) -> Bool {
+        index == 0 && expandOnHover && expanded
+    }
 }
 
 /// How much narrower than all its menus the bar needs an App menus widget to be; 0 shows every menu.
@@ -104,6 +109,7 @@ struct AppMenuView: View {
                              appIcon: displayMode.showsIcon(forMenuIndex: index, isAppleMenu: isAppleMenu) ? appIcon : nil,
                              appleLogo: appleLogo, appearance: appearance, padding: padding,
                              highlighted: openAnchor.map { $0 == anchor } ?? (hoveredItem == item || index == sampleHovered),
+                             leadsMenus: Self.leadsMenus(index: index, expandOnHover: expandOnHover, expanded: expanded),
                              isOpen: openAnchor != nil && openAnchor == anchor, anchors: $anchors,
                              titles: appMenu.tracking.titles) {
                     open(item, anchors[index]!)
@@ -210,6 +216,8 @@ private struct AppMenuTitle: View {
     let appearance: WidgetAppearance
     let padding: EdgeInsets
     let highlighted: Bool
+    /// Whether the title keeps the hover text color, without its background, while the pointer is on another title.
+    let leadsMenus: Bool
     let isOpen: Bool
     @Binding var anchors: [Int: AppMenuTitleView]
     let titles: NSHashTable<AppMenuTitleView>
@@ -218,7 +226,7 @@ private struct AppMenuTitle: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let foreground = highlighted ? appearance.hoverForeground : appearance.foreground
+        let foreground = highlighted || leadsMenus ? appearance.hoverForeground : appearance.foreground
         Button(action: open) {
             Group {
                 if isAppleMenu {
@@ -243,6 +251,7 @@ private struct AppMenuTitle: View {
         .buttonStyle(MouseDownButtonStyle())
         .accessibilityRepresentation { PopupButtonAccessibility(label: item.title, value: { "" }, expanded: isOpen, press: open) }
         .animation(hoverAnimation(highlighted, reduceMotion: reduceMotion), value: highlighted)
+        .animation(hoverAnimation(leadsMenus, reduceMotion: reduceMotion), value: leadsMenus)
         .onAppear { anchors[index] = anchor }
     }
 }
