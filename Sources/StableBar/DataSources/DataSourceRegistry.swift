@@ -208,12 +208,17 @@ extension DataSourceType {
         }
     }
 
-    /// A device's charge changes over hours, so two minutes is soon enough to see one connect or run low.
+    /// A device's charge changes over hours, so two minutes is soon enough to see one run low. With Bluetooth access, a
+    /// device that connects or disconnects also refreshes it at once.
     static let bluetooth = DataSourceType(name: "bluetooth", isNative: true, symbol: "dot.radiowaves.left.and.right", settings: [],
-                                          continuous: false, defaultInterval: 120) { _, _ in
+                                          continuous: false, changeNotifications: [BluetoothLinks.changedNotification],
+                                          defaultInterval: 120) { _, _ in
         PollingSource { _ in
+            BluetoothLinks.shared.listen()
             do {
-                return .output(.success(try await Bluetooth.read()))
+                let output = try await Bluetooth.read()
+                BluetoothLinks.shared.follow(Bluetooth.devices(from: output).filter(\.connected).compactMap(\.address))
+                return .output(.success(output))
             } catch {
                 return .output(.failure(error))
             }
