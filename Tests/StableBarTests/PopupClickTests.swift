@@ -101,8 +101,9 @@ func onlyAShownColumnStartingWithTextPutsItsTitleBesideTheBackArrow(json: String
     #expect(block.startsWithTitle(fields: ["ssid": "", "power": "On"], values: [:]) == titled)
 }
 
-/// The arrow and the title beside it go back together, unless the title has a click of its own.
-@Test(arguments: [("", 2, 0), (#","onClick":"rename""#, 1, 1)]) @MainActor
+/// The arrow and the title beside it go back together, unless the title has a click of its own. One read from a field
+/// the data doesn't have is none.
+@Test(arguments: [("", 2, 0), (#","onClick":"rename""#, 1, 1), (#","onClickField":"missing""#, 2, 0)]) @MainActor
 func aViewsTitleGoesBackLikeItsArrow(titleAction: String, backs: Int, actions: Int) throws {
     let block = try JSONDecoder().decode(PopupBlock.self, from: Data(#"""
         {"type":"column","children":[{"type":"text","text":"Network devices"\#(titleAction)}]}

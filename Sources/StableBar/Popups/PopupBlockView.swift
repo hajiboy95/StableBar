@@ -205,28 +205,9 @@ struct PopupBlockView: View {
         }
     }
 
-    private var styledContent: some View {
-        let resting = resolvedStyle(states: context.states)
-        var hovering = context.states
-        hovering.hover = true
-        let current = hovered ? resolvedStyle(states: hovering) : resting
-        let stacksBlocks = if topLevel, case .column = block.content { true } else { false }
-        var box = current.box
-        var drawn = resting
-        // A ring draws its hovered style too, and its background as its track, not behind its square.
-        if case .ring = block.content {
-            box.background = nil
-            drawn = current
-        }
-        if block.automaticallyFillsSlider(roles: context.roles) { drawn = current }
-        let appearance = WidgetAppearance(drawn.text, defaults: WidgetStyle(spacing: stacksBlocks ? PopupConfiguration.blockSpacing : nil))
-        let foreground = current.text.foreground?.color ?? appearance.foreground
-        let alignment: Alignment = switch block.alignment {
-        case .leading: .leading
-        case .center: .center
-        case .trailing: .trailing
-        }
-        let clickAction: (() -> Void)? = if handlesInteraction {
+    /// What a click on the block does, or nil when it does nothing of its own.
+    private var clickAction: (() -> Void)? {
+        if handlesInteraction {
             nil
         } else if let command = block.onClickField.flatMap({ fields[$0] }) ?? block.onClick {
             { context.runAction(.command(command), [:]) }
@@ -248,6 +229,30 @@ struct PopupBlockView: View {
             { context.openView(view) }
         } else {
             nil
+        }
+    }
+
+    private var styledContent: some View {
+        let clickAction = clickAction
+        let resting = resolvedStyle(states: context.states)
+        var hovering = context.states
+        hovering.hover = true
+        let current = hovered ? resolvedStyle(states: hovering) : resting
+        let stacksBlocks = if topLevel, case .column = block.content { true } else { false }
+        var box = current.box
+        var drawn = resting
+        // A ring draws its hovered style too, and its background as its track, not behind its square.
+        if case .ring = block.content {
+            box.background = nil
+            drawn = current
+        }
+        if block.automaticallyFillsSlider(roles: context.roles) { drawn = current }
+        let appearance = WidgetAppearance(drawn.text, defaults: WidgetStyle(spacing: stacksBlocks ? PopupConfiguration.blockSpacing : nil))
+        let foreground = current.text.foreground?.color ?? appearance.foreground
+        let alignment: Alignment = switch block.alignment {
+        case .leading: .leading
+        case .center: .center
+        case .trailing: .trailing
         }
         let keepsLineHeight = clickAction == nil && !handlesInteraction && block.keepsLineHeight
         let stretchesWithSlider = switch block.content {
@@ -334,7 +339,7 @@ struct PopupBlockView: View {
                 ForEach(Array(children.enumerated()), id: \.offset) { index, item in
                     if index == 0, let back, block.startsWithTitle(fields: fields, values: context.values) {
                         let title = child(item, at: index, of: style, fields: fields)
-                        if item.hasClickAction {
+                        if title.clickAction != nil {
                             HStack(spacing: 4) {
                                 CornerButton(symbol: "chevron.left", label: "Back", foreground: appearance.foreground, action: back)
                                 title
