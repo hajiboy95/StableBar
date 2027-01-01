@@ -466,7 +466,7 @@
       "required": ["titles"],
       "properties": {
         "titles": { "description": "The menu titles, the app's name first.", "type": "array", "items": { "type": "string" } },
-        "hovered": { "description": "The title under the pointer, by its place in titles, from 0.", "type": "integer", "minimum": 0 }
+        "hovered": { "description": "The title under the pointer, by its place in titles, from 0. It also expands menus with expandOnHover.", "type": "integer", "minimum": 0 }
       }
     },
     "menu": {

@@ -904,7 +904,8 @@ private struct AppMenuRow: View {
     let padding: EdgeInsets
 
     var body: some View {
-        AppMenuView(appMenu: store.appMenu, items: store.appMenu.items,
+        // Only menus that expand on hover open as a row, which shows them expanded.
+        AppMenuView(appMenu: store.appMenu, items: store.appMenu.items, expandOnHover: true, expanded: true,
                     displayMode: widget.appMenuDisplayMode, appIcon: store.appMenu.menuOwnerIcon,
                     appearance: appearance, padding: padding,
                     openAnchor: store.barPresentation.presentations[widget.id]?.innerPopupAnchor, open: { item, anchor in
