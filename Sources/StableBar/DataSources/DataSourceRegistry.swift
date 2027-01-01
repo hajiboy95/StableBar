@@ -214,10 +214,10 @@ extension DataSourceType {
                                           continuous: false, changeNotifications: [BluetoothLinks.changedNotification],
                                           defaultInterval: 120) { _, _ in
         PollingSource { _ in
-            BluetoothLinks.shared.listen()
+            await BluetoothLinks.shared.listen()
             do {
                 let output = try await Bluetooth.read()
-                BluetoothLinks.shared.follow(Bluetooth.devices(from: output).filter(\.connected).compactMap(\.address))
+                await BluetoothLinks.shared.follow(Bluetooth.devices(from: output).filter(\.connected).compactMap(\.address))
                 return .output(.success(output))
             } catch {
                 return .output(.failure(error))

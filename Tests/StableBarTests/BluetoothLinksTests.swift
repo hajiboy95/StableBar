@@ -9,15 +9,19 @@ private final class FakeLinks: BluetoothLinkListening {
     var connected: ((String) -> Void)?
     var disconnects: [String: () -> Void] = [:]
     var stopped: [String] = []
+    /// Runs while a registration waits on macOS.
+    var whileRegistering: @MainActor () async -> Void = {}
 
-    func listenForConnects(_ connected: @escaping @MainActor (String) -> Void) -> Bool {
+    func listenForConnects(_ connected: @escaping @MainActor (String) -> Void) async -> Bool {
         connectRegistrations += 1
         self.connected = connected
+        await whileRegistering()
         return true
     }
 
-    func listenForDisconnect(of address: String, _ disconnected: @escaping @MainActor () -> Void) -> Bool {
+    func listenForDisconnect(of address: String, _ disconnected: @escaping @MainActor () -> Void) async -> Bool {
         disconnects[address] = disconnected
+        await whileRegistering()
         return true
     }
 
@@ -26,18 +30,18 @@ private final class FakeLinks: BluetoothLinkListening {
     }
 }
 
-@Test @MainActor func bluetoothChangesAreFollowedOnlyOnceAccessIsAllowed() {
+@Test @MainActor func bluetoothChangesAreFollowedOnlyOnceAccessIsAllowed() async {
     let fake = FakeLinks()
     fake.isAllowed = false
     let links = BluetoothLinks(listener: fake, delays: []) {}
-    links.listen()
-    links.follow(["AA"])
+    await links.listen()
+    await links.follow(["AA"])
     #expect(fake.connectRegistrations == 0 && fake.disconnects.isEmpty)
 
     fake.isAllowed = true
-    links.listen()
-    links.listen()
-    links.follow(["AA", ""])
+    await links.listen()
+    await links.listen()
+    await links.follow(["AA", ""])
     #expect(fake.connectRegistrations == 1)
     #expect(Array(fake.disconnects.keys) == ["AA"])
 }
@@ -46,7 +50,7 @@ private final class FakeLinks: BluetoothLinkListening {
     let fake = FakeLinks()
     var refreshes = 0
     let links = BluetoothLinks(listener: fake, delays: [.milliseconds(50)]) { refreshes += 1 }
-    links.listen()
+    await links.listen()
 
     fake.connected?("AA")
     fake.connected?("AA")
@@ -65,6 +69,31 @@ private final class FakeLinks: BluetoothLinkListening {
     // A device that comes back is followed again.
     fake.disconnects = [:]
     fake.connected?("AA")
+    try await awaitCondition { fake.disconnects["AA"] != nil }
+}
+
+/// Registering waits on macOS, so another provider can read, or the device can go, before it is done.
+@Test @MainActor func aBluetoothChangeWhileRegisteringIsNotLost() async throws {
+    let fake = FakeLinks()
+    var refreshes = 0
+    let links = BluetoothLinks(listener: fake, delays: [.milliseconds(10)]) { refreshes += 1 }
+    fake.whileRegistering = {
+        fake.whileRegistering = {}
+        await links.listen()
+    }
+    await links.listen()
+    #expect(fake.connectRegistrations == 1)
+
+    fake.whileRegistering = {
+        fake.whileRegistering = {}
+        fake.disconnects["AA"]?()
+    }
+    await links.follow(["AA"])
+    #expect(fake.stopped == ["AA"])
+    try await awaitCondition { refreshes == 1 }
+
+    fake.disconnects = [:]
+    await links.follow(["AA"])
     #expect(fake.disconnects["AA"] != nil)
 }
 
@@ -72,7 +101,7 @@ private final class FakeLinks: BluetoothLinkListening {
     let fake = FakeLinks()
     var refreshes = 0
     let links = BluetoothLinks(listener: fake, delays: [.milliseconds(10), .milliseconds(30)]) { refreshes += 1 }
-    links.listen()
+    await links.listen()
     fake.connected?("AA")
     try await awaitCondition { refreshes == 2 }
 }
